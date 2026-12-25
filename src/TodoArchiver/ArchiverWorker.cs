@@ -15,7 +15,7 @@ public class ArchiverOptions
 public class ArchiverWorker(IHttpClientFactory clients, IOptions<ArchiverOptions> options, ILogger<ArchiverWorker> logger)
     : BackgroundService
 {
-    private record TodoItem(int Id, string Title, DateTimeOffset? CompletedAt);
+    private record TodoItem(int Id, string Text, DateTimeOffset? CompletedAt);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -50,7 +50,7 @@ public class ArchiverWorker(IHttpClientFactory clients, IOptions<ArchiverOptions
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict) continue;
 
             response.EnsureSuccessStatusCode();
-            logger.LogInformation("Archived todo {Id} \"{Title}\"", todo.Id, todo.Title);
+            logger.LogInformation("Archived todo {Id} \"{Text}\"", todo.Id, todo.Text);
         }
     }
 }
