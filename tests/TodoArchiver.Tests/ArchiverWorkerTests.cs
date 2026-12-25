@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -41,7 +42,19 @@ public class ArchiverWorkerTests
         Assert.True(api.Lists > 2);
     }
 
-    private static async Task RunUntil(FakeApi api, Func<bool> condition)
+    // The API will stop sending the deprecated title.
+    [Fact]
+    public async Task Archives_and_logs_a_todo_that_has_text_but_no_title()
+    {
+        var api = new FakeApi("""{"id":1,"text":"buy milk","createdAt":"2026-01-01T00:00:00+00:00","completedAt":"2026-01-01T00:00:00+00:00","archivedAt":null}""");
+        var logger = new ListLogger();
+
+        await RunUntil(api, () => logger.Messages.Contains("Archived todo 1 \"buy milk\""), logger);
+
+        Assert.Contains(1, api.Archived);
+    }
+
+    private static async Task RunUntil(FakeApi api, Func<bool> condition, ILogger<ArchiverWorker>? logger = null)
     {
         var options = new ArchiverOptions
         {
@@ -49,7 +62,7 @@ public class ArchiverWorkerTests
             PollInterval = TimeSpan.FromMilliseconds(10),
             ArchiveAfter = TimeSpan.FromSeconds(30),
         };
-        using var worker = new ArchiverWorker(api, Options.Create(options), NullLogger<ArchiverWorker>.Instance);
+        using var worker = new ArchiverWorker(api, Options.Create(options), logger ?? NullLogger<ArchiverWorker>.Instance);
         await worker.StartAsync(Ct);
         try
         {
@@ -72,7 +85,17 @@ public class ArchiverWorkerTests
     private static string Todo(int id, int? completedAgo)
     {
         var completedAt = completedAgo is { } s ? $"\"{DateTimeOffset.UtcNow.AddSeconds(-s):O}\"" : "null";
-        return $$"""{"id":{{id}},"title":"todo {{id}}","createdAt":"2026-01-01T00:00:00+00:00","completedAt":{{completedAt}},"archivedAt":null}""";
+        return $$"""{"id":{{id}},"title":"todo {{id}}","text":"todo {{id}}","createdAt":"2026-01-01T00:00:00+00:00","completedAt":{{completedAt}},"archivedAt":null}""";
+    }
+
+    private sealed class ListLogger : ILogger<ArchiverWorker>
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Enqueue(formatter(state, exception));
     }
 
     private sealed class FakeApi(params string[] todos) : HttpMessageHandler, IHttpClientFactory
