@@ -5,3 +5,5 @@ than 30 seconds ago. Normally started by
 [multirepo-factory-poc-orchestrator](https://github.com/haapanen/multirepo-factory-poc-orchestrator).
 
 Both times can be changed in `src/TodoArchiver/appsettings.json`.
+
+Run the tests with `./check`.
